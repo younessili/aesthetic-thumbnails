@@ -5,7 +5,7 @@ Aesthetic, photorealistic, original YouTube thumbnails — researched, designed,
 <table>
   <tr>
     <th>Artistic</th>
-    <th>Enviroment</th>
+    <th>Environment</th>
     <th>Extreme</th>
     <th>Text & Icons</th>
   </tr>
