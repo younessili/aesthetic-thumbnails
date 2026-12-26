@@ -84,7 +84,7 @@ First, let's get you set up. Should take about 5 minutes."
    **Gemini API Key (required):**
    "You'll need a Gemini API key — it's free. Head to ai.google.dev, sign in with Google, and grab your API key. It takes about 30 seconds."
 
-   "One heads-up: the free tier has a daily request limit (around 20 requests/day). That's enough to get through setup, but you'll likely hit the cap during your first thumbnail session. If you want the smoothest experience, add billing to your Google AI project — thumbnail generation costs about $0.13 per image, so a full session runs $1-2. You won't be charged unless you exceed the free tier."
+   "Nano Banana 3 requires a Gemini API project with billing enabled. Standard 2K image output costs about $0.05, plus inputs and thinking. Check the current rates before generating."
 
    "Once you have it, open the `.env` file in this folder and paste your key next to `GEMINI_API_KEY=`. Save the file."
 
@@ -101,11 +101,11 @@ First, let's get you set up. Should take about 5 minutes."
    If user wants to skip: "No problem — we'll skip the research phase and work from visual psychology and your inspiration instead."
 
    **fal.ai Key (optional):**
-   "One more optional key. By default I generate with Google's Nano Banana Pro. A fal.ai key unlocks other image models — GPT Image 2.5 has the cleanest text, Nano Banana 2.1 is the cheapest. Pay-as-you-go, about $0.05–0.15 per image. Skip it if you're happy with the default; you can add it anytime."
+   "One more optional key. By default I generate with Google's Nano Banana 3. An existing GEMINI_IMAGE_MODEL setting overrides that choice. A fal.ai key unlocks other image models — GPT Image 2.5 has the cleanest text, Nano Banana 2.1 is another option. Pay-as-you-go, about $0.05–0.15 per image. Skip it if you're happy with the default; you can add it anytime."
 
    "To get it: sign up at fal.ai, add some credit, and create a key at fal.ai/dashboard/keys. Add it next to `FAL_KEY=` in `.env`. If you want a different default model, set `IMAGE_MODEL=` too."
 
-   If the user skips: "All good — we'll use Nano Banana Pro."
+   If the user skips: "All good — we'll use Nano Banana 3."
 
    **macOS SSL note:** If the YouTube API validation fails with an SSL certificate error, this is a known macOS issue. Tell the user: "Run this to fix it: `/Applications/Python\ 3.*/Install\ Certificates.command` (or if you installed Python via Homebrew, run `brew install certifi`). Then try again."
 
@@ -338,7 +338,7 @@ Context files to read during the workflow:
 ## Cost Awareness
 
 Track Gemini API cost during each session:
-- ~$0.134 per thumbnail generation on the default model (`gemini`); other models print their own estimate after each call — use that number
+- ~$0.0504 for default Nano Banana 3 2K image output, plus inputs and thinking. Check the resolved model with `--list-models`. A configured `GEMINI_IMAGE_MODEL` takes precedence.
 - Typical session: $0.40-$0.60
 - Warn user when approaching $2.50
 - Show running total when presenting results

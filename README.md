@@ -46,7 +46,7 @@ API keys, headshots, brand setup — then let's make my first thumbnail.
 > [!TIP]
 > That's the whole setup. Pim (the creative director built into this tool) handles cloning, installing, configuring, and your first thumbnail session.
 
-**Requirements:** [Python 3.10+](https://python.org) · [Claude Code](https://claude.ai/download) · [Gemini API key](https://ai.google.dev) (free) · a few photos of yourself
+**Requirements:** [Python 3.10+](https://python.org) · [Claude Code](https://claude.ai/download) · [Gemini API key](https://ai.google.dev) with image billing enabled · a few photos of yourself
 
 ---
 
@@ -70,7 +70,7 @@ The core only needs a Gemini key and your headshots. Each of these makes it bett
 | Upgrade | How to turn it on | What you get |
 |---------|------------------|--------------|
 | **Your style** | Drop 3-10 thumbnails you love into `assets/inspiration/` | Pim studies them for concepts and passes the best matches to the image model as style references — the biggest step toward thumbnails that look designed but still real. |
-| **More image models** | Add a [fal.ai](https://fal.ai/dashboard/keys) key as `FAL_KEY` in `.env` | GPT Image 2.5 (best text), Nano Banana 2.1 (cheapest), FLUX 3 — set a default with `IMAGE_MODEL` or ask Pim to switch. |
+| **More image models** | Add a [fal.ai](https://fal.ai/dashboard/keys) key as `FAL_KEY` in `.env` | GPT Image 2.5 (best text), Nano Banana 2.1, FLUX 3 — set a default with `IMAGE_MODEL` or ask Pim to switch. |
 | **Outlier research** | Add a free YouTube Data API key as `YOUTUBE_API_KEY` in `.env` | Finds videos in your niche that massively outperformed their channel, so concepts start from data. |
 
 Your headshots and inspiration thumbnails are gitignored — they never leave your machine except as API calls to the image model.
@@ -79,12 +79,18 @@ Your headshots and inspiration thumbnails are gitignored — they never leave yo
 
 ## Image Models
 
+The `gemini` route now defaults to [Nano Banana 3](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3) (`gemini-nano-banana-3`). Choose a different route with `--model` or `IMAGE_MODEL`. If an existing `.env` pins `GEMINI_IMAGE_MODEL=gemini-3-pro-image-preview`, remove or clear that line to follow the new default. Explicit model IDs remain overrides. After updating, refresh dependencies from `execution/requirements.txt` and use `--list-models` to check the resolved ID without generating anything.
+
+[Google’s standard pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-3) also charges for inputs and thinking. The CLI shows an image-output estimate, or “unknown” for unpriced overrides. A direct request runs once. Check usage before manually retrying an interrupted request.
+
+Omit `--seed` for provider sampling. If supplied, it is forwarded to direct Gemini and the fal Nano Banana routes. Model support varies and repeatability is not guaranteed. Give each concept its own visual brief. A seed changes sampling, while the brief defines the idea.
+
 | Model | Key | ~Cost / image | Good at |
 |-------|-----|--------------|---------|
-| Nano Banana Pro (`gemini`, default) | `GEMINI_API_KEY` | $0.134 | Strong all-rounder, realistic. Occasionally drifts on likeness. |
+| Nano Banana 3 (`gemini`, default) | `GEMINI_API_KEY` | $0.0504 | Direct Google API, 2K image output only. |
 | GPT Image 2.5 Sunburst / Flare | `FAL_KEY` | $0.064 | Cleanest text and layout, strong likeness. |
 | Nano Banana 2.1 | `FAL_KEY` | ~$0.05 | Realistic and cheap. |
-| Nano Banana Pro via fal (`nano-banana-pro`) | `FAL_KEY` | $0.15 | Same as `gemini`, billed through fal. |
+| Nano Banana Pro via fal (`nano-banana-pro`) | `FAL_KEY` | $0.15 | Nano Banana Pro, billed through fal. |
 | FLUX 3 | `FAL_KEY` | $0.10 | Very photographic skin; garbles small text. |
 
 Run `.venv/bin/python execution/generate_thumbnail.py --list-models` for the full list with image limits.
