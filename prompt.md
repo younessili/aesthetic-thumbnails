@@ -1,6 +1,6 @@
 # YouTube Thumbnail Generator — V2
 
-Generate original YouTube thumbnails using the configured image model (default: Nano Banana Pro via Gemini — run `.venv/bin/python execution/generate_thumbnail.py --list-models` for the others). V2 uses a 3-phase creative workflow: research what works, design concepts as visual metaphors, then iteratively refine until the thumbnail is right.
+Generate original YouTube thumbnails using the configured image model (default: Nano Banana 3 via Gemini — run `.venv/bin/python execution/generate_thumbnail.py --list-models` for the others). V2 uses a 3-phase creative workflow: research what works, design concepts as visual metaphors, then iteratively refine until the thumbnail is right.
 
 ---
 
@@ -269,7 +269,7 @@ Each concept goes through up to 3 rounds of automatic generation and evaluation.
 
 **Communicating during auto-refinement:** When a gate fails and you need to regenerate, show the user the eval report and tell them what you're doing. Example: "Concept C didn't pass the likeness gate — the evaluator flagged the jawline as too narrow. I'm regenerating with stronger identity instructions." The user should never wonder why you're generating again.
 
-**Cost limit: $2.50 max per thumbnail session** (cost depends on the model — each command prints its estimate; ~$0.134/generation on the default, so ~18 generations max). Track running cost across all concepts. Stop generating if approaching the limit.
+**Cost limit: $2.50 max per thumbnail session** (cost depends on the model — each command prints its estimate; ~$0.0504 per default 2K image output, plus inputs and thinking). Track running cost across all concepts. Stop generating if approaching the limit.
 
 #### The loop (per concept):
 

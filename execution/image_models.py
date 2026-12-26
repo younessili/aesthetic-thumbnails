@@ -41,6 +41,26 @@ except ImportError:
 
 
 RESOLUTIONS = ("1k", "2k", "4k")
+DEFAULT_GEMINI_MODEL = "gemini-nano-banana-3"
+# Standard image output only. Input and thinking are billed separately.
+GEMINI_OUTPUT_USD = {
+    DEFAULT_GEMINI_MODEL: {"1k": 0.0336, "2k": 0.0504, "4k": 0.1134},
+    "gemini-3-pro-image-preview": {"1k": 0.134, "2k": 0.134, "4k": 0.24},
+}
+
+
+def gemini_model():
+    """An explicit override takes precedence, including in an existing .env."""
+    return os.environ.get("GEMINI_IMAGE_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+
+
+def default_model():
+    return os.environ.get("IMAGE_MODEL", "").strip() or "gemini"
+
+
+def _gemini_cost(resolution, _quality):
+    return GEMINI_OUTPUT_USD.get(gemini_model(), {}).get(resolution)
+
 
 # Long edge in pixels per resolution tier, for models that take explicit sizes
 LONG_EDGE = {"1k": 1536, "2k": 2560, "4k": 3840}
@@ -54,9 +74,10 @@ LONG_EDGE = {"1k": 1536, "2k": 2560, "4k": 3840}
 class Result:
     path: Path
     model: str
-    est_cost: float
+    est_cost: Optional[float]
     notes: str = ""
     warnings: list = field(default_factory=list)
+    provider_model: str = ""
 
 
 def validate_image_file(path):
@@ -183,7 +204,7 @@ class ModelSpec:
     label: str
     backend: str                       # "gemini" or "fal"
     max_images: int
-    cost: Callable[[str, Optional[str]], float]   # (resolution, quality) -> est USD
+    cost: Callable[[str, Optional[str]], Optional[float]]   # (resolution, quality) -> est USD
     build: Optional[Callable[[dict], tuple]] = None
     default_quality: Optional[str] = None
     notes: str = ""
@@ -246,17 +267,17 @@ def _gpt_cost(res, q):
 
 MODELS = {
     "gemini": ModelSpec(
-        key="gemini", label="Nano Banana Pro (Gemini direct)", backend="gemini",
+        key="gemini", label="Nano Banana 3 (Gemini direct)", backend="gemini",
         max_images=14,
-        cost=lambda res, q: 0.24 if res == "4k" else 0.134,
-        notes="Default. Uses GEMINI_API_KEY.",
+        cost=_gemini_cost,
+        notes="Nano Banana 3 by default. Uses GEMINI_API_KEY.",
     ),
     "nano-banana-pro": ModelSpec(
         key="nano-banana-pro", label="Nano Banana Pro (fal)", backend="fal",
         max_images=14,
         cost=lambda res, q: 0.30 if res == "4k" else 0.15,
         build=_build_nano_banana("fal-ai/nano-banana-pro", "fal-ai/nano-banana-pro/edit"),
-        notes="Same model as 'gemini', billed through fal.",
+        notes="Nano Banana Pro, billed through fal.",
     ),
     "nano-banana-2.1": ModelSpec(
         key="nano-banana-2.1", label="Nano Banana 2.1", backend="fal",
@@ -295,7 +316,7 @@ def estimate_cost(model_key, resolution="2k", quality=None):
 # Gemini direct backend
 # ---------------------------------------------------------------------------
 
-def _run_gemini(prompt, images, aspect_ratio, resolution, output_path):
+def _run_gemini(prompt, images, aspect_ratio, resolution, output_path, *, model, seed=None):
     from google import genai
     from google.genai import types
 
@@ -303,37 +324,46 @@ def _run_gemini(prompt, images, aspect_ratio, resolution, output_path):
     if not api_key:
         raise SystemExit("Error: GEMINI_API_KEY environment variable not set")
 
-    client = genai.Client(api_key=api_key)
-    contents = [prompt]
+    contents = []
     for path in images:
         validate_image_file(path)
         contents.append(resize_if_needed(open_image(path)))
 
+    contents.append(prompt)
     image_config = {"image_size": resolution.upper()}
     if aspect_ratio != "auto":
         image_config["aspect_ratio"] = aspect_ratio
 
-    response = with_retries(lambda: client.models.generate_content(
-        model=os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3-pro-image-preview"),
-        contents=contents,
-        config=types.GenerateContentConfig(
-            response_modalities=["TEXT", "IMAGE"],
-            image_config=types.ImageConfig(**image_config),
+    options = {"seed": seed} if seed is not None else {}
+    # Avoid re-sending a potentially billable image request on an ambiguous timeout.
+    with genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            api_version="v1beta", timeout=340_000, retry_options=types.HttpRetryOptions(attempts=1)
         ),
-    ))
+    ) as client:
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(**image_config),
+                **options,
+            ),
+        )
 
     text = ""
-    saved = False
-    for part in response.candidates[0].content.parts:
-        if getattr(part, "inline_data", None) is not None:
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            part.as_image().save(str(output_path))
-            saved = True
-        elif getattr(part, "text", None):
-            text += part.text
-    if not saved:
-        raise SystemExit(f"Error: No image was generated in the response.\n{text}".rstrip())
-    return text
+    for candidate in response.candidates or []:
+        for part in getattr(candidate.content, "parts", None) or []:
+            if getattr(part, "thought", False):
+                continue
+            data = getattr(part, "inline_data", None)
+            if data and data.mime_type in ("image/png", "image/jpeg", "image/webp") and data.data:
+                save_image_bytes(data.data, output_path)
+                return text
+            if getattr(part, "text", None):
+                text += part.text
+    raise SystemExit(f"Error: No image was generated in the response.\n{text}".rstrip())
 
 
 # ---------------------------------------------------------------------------
@@ -361,9 +391,14 @@ def run(model_key, prompt, images=(), output="out.png", *,
     quality = quality or spec.default_quality
     notes = ""
 
+    provider_model = ""
     if spec.backend == "gemini":
-        notes = _run_gemini(prompt, images, aspect_ratio, resolution, output_path)
+        provider_model = gemini_model()
+        notes = _run_gemini(prompt, images, aspect_ratio, resolution, output_path,
+                            model=provider_model, seed=seed)
     else:
+        if seed is not None and not model_key.startswith("nano-banana-"):
+            warnings.append(f"{model_key} does not forward --seed. The provider chooses sampling.")
         if not os.environ.get("FAL_KEY"):
             raise SystemExit("Error: FAL_KEY not set. Add it to .env (get one at fal.ai/dashboard/keys).")
         ctx = {
@@ -385,15 +420,19 @@ def run(model_key, prompt, images=(), output="out.png", *,
     return Result(
         path=output_path, model=model_key,
         est_cost=estimate_cost(model_key, resolution, quality),
-        notes=notes, warnings=warnings,
+        notes=notes, warnings=warnings, provider_model=provider_model,
     )
 
 
 def print_models():
+    load_dotenv(find_dotenv(usecwd=True))
+    print(f"Default: {default_model()}. Direct Gemini model: {gemini_model()}")
     print(f"{'model':<24} {'backend':<7} {'imgs':>4}  {'~$/img @2k':>10}  notes")
     for spec in MODELS.values():
+        cost = estimate_cost(spec.key)
+        display = f"{cost:.4f}" if cost is not None else "unknown"
         print(f"{spec.key:<24} {spec.backend:<7} {spec.max_images:>4}  "
-              f"{estimate_cost(spec.key):>10.3f}  {spec.notes}")
+              f"{display:>10}  {spec.notes}")
 
 
 if __name__ == "__main__":

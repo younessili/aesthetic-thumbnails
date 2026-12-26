@@ -8,7 +8,7 @@ Usage:
         --prompt "detailed prompt text" \
         --output path/to/output.png
 
-    Pick a model (default: $IMAGE_MODEL, else "gemini" = Nano Banana Pro):
+    Pick a model (default: $IMAGE_MODEL, else "gemini" = Nano Banana 3):
     python3 generate_thumbnail.py --model flux-3 \
         --headshot a.jpg b.jpg c.jpg \
         --prompt "..." --output path/to/output.png
@@ -35,12 +35,11 @@ Environment:
 """
 
 import argparse
-import os
 import sys
 
 from dotenv import load_dotenv, find_dotenv
 
-from image_models import MODELS, RESOLUTIONS, print_models, run
+from image_models import MODELS, RESOLUTIONS, default_model, print_models, run
 
 
 def parse_args():
@@ -105,7 +104,7 @@ def main():
         return
 
     load_dotenv(find_dotenv(usecwd=True))
-    model = args.model or os.environ.get("IMAGE_MODEL", "gemini")
+    model = args.model or default_model()
 
     # Image order sent to the model:
     #   1. Headshot(s)
@@ -139,7 +138,10 @@ def main():
     for warning in result.warnings:
         print(f"Warning: {warning}", file=sys.stderr)
     print(f"Thumbnail saved to: {result.path}")
-    print(f"Model: {model} · estimated cost: ~${result.est_cost:.3f}")
+    name = result.provider_model or model
+    price = f"~${result.est_cost:.4f}" if result.est_cost is not None else "unknown"
+    scope = "image output only" if result.provider_model else "image"
+    print(f"Model: {name} · estimated cost ({scope}): {price}")
     if result.notes:
         print(f"\nModel notes: {result.notes}")
 
